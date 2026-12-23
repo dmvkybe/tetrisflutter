@@ -1,7 +1,9 @@
 name: Flutter Build Web and APK
+
 on:
   push:
     branches: [ "main" ]
+  workflow_dispatch:   # позволяет запускать вручную из вкладки Actions
 
 permissions:
   contents: write
@@ -25,33 +27,45 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      # 4. Собираем Web (ВАЖНО: --base-href указывает на имя вашего репозитория)
+      # 4. Очистка перед сборкой
+      - name: Clean before build
+        run: |
+          flutter clean
+          flutter pub get
+          cd android && ./gradlew clean && cd ..
+
+      # 5. Собираем Web
       - name: Build Web
         run: flutter build web --release --base-href "/tetrisflutter/"
 
-      # 5. Копируем сборку в папку docs и пушим на GitHub
+      # 6. Копируем сборку в папку docs и пушим на GitHub
       - name: Commit and Push docs
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          
-          # Создаем папку docs и копируем туда файлы
           mkdir -p docs
           cp -r build/web/* docs/
-          
-          # Добавляем папку в коммит и отправляем на сервер
           git add docs -f
           git commit -m "Auto-build: update docs [skip ci]" || echo "No changes to commit"
           git push
 
-      # 6. Собираем APK (раскомментируйте, если нужно)
+      # 7. Собираем APK (с подробным логом, чтобы было видно причину при ошибке)
       - name: Build APK
-        run: flutter build apk --release
+        run: flutter build apk --release --verbose
 
-      # 7. Сохраняем APK как артефакт
+      # 8. Сохраняем APK как артефакт
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 7
+
+      # 9. Публикуем APK в Releases (прямая ссылка для скачивания с телефона)
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Build ${{ github.run_number }}
+          files: build/app/outputs/flutter-apk/app-release.apk
+          token: ${{ secrets.GITHUB_TOKEN }}
